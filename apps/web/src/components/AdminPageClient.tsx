@@ -1,7 +1,8 @@
 "use client";
-import { useState, ReactNode } from "react";
+import { useState } from "react";
 import { Badge, Card } from "@hub/ui";
-import type { ToolList, ApiTool } from "@/lib/api";
+import type { ApiTool } from "@/lib/api";
+import { getSourceBadgeConfig } from "@/lib/badges";
 import { AdminActions } from "./AdminActions";
 import { AdminFilters } from "./AdminFilters";
 import { BulkActionsBar } from "./BulkActionsBar";
@@ -10,10 +11,9 @@ import { ToolEditModal } from "./ToolEditModal";
 interface AdminPageClientProps {
   items: ApiTool[];
   total: number;
-  getSourceBadge: (source?: string) => ReactNode;
 }
 
-export function AdminPageClient({ items, total, getSourceBadge }: AdminPageClientProps) {
+export function AdminPageClient({ items, total }: AdminPageClientProps) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [editingTool, setEditingTool] = useState<ApiTool | null>(null);
 
@@ -88,7 +88,10 @@ export function AdminPageClient({ items, total, getSourceBadge }: AdminPageClien
                 <div className="min-w-0 flex-1" onClick={() => toggleSelect(t.id)}>
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-semibold text-slate-50">{t.name}</span>
-                    {getSourceBadge((t as any).source)}
+                    {(() => {
+                      const badgeConfig = getSourceBadgeConfig((t as any).source);
+                      return <Badge tone={badgeConfig.color}>{badgeConfig.label}</Badge>;
+                    })()}
                     <Badge tone="neutral">{t.pricingModel}</Badge>
                     {t.categories.map((c) => (
                       <Badge key={c.slug} tone="teal">

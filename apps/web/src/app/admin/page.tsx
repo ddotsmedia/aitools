@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Badge, Card } from "@hub/ui";
 import { API_BASE, type ToolList } from "@/lib/api";
+import { getSourceBadgeConfig } from "@/lib/badges";
 import { AdminPageClient } from "@/components/AdminPageClient";
 
 export const metadata: Metadata = { title: "Moderation", robots: { index: false } };
@@ -12,21 +13,6 @@ async function pending(params: URLSearchParams): Promise<ToolList> {
   });
   if (!res.ok) return { items: [], total: 0 };
   return res.json();
-}
-
-function getSourceBadge(source?: string) {
-  const colors: Record<string, "sun" | "teal" | "neutral"> = {
-    PRODUCT_HUNT: "sun",
-    GITHUB_TRENDING: "neutral",
-    HACKERNEWS: "neutral",
-  };
-  const label: Record<string, string> = {
-    PRODUCT_HUNT: "PH",
-    GITHUB_TRENDING: "GitHub",
-    HACKERNEWS: "HN",
-    USER_SUBMITTED: "User",
-  };
-  return <Badge tone={colors[source || "USER_SUBMITTED"] || "neutral"}>{label[source || "USER_SUBMITTED"]}</Badge>;
 }
 
 interface AdminPageProps {
@@ -63,7 +49,7 @@ export default async function AdminPage({ searchParams }: AdminPageProps) {
         Scraped tools appear daily. Use filters to find tools, edit details, enrich with AI, then bulk approve or reject.
       </p>
 
-      <AdminPageClient items={items} total={total} getSourceBadge={getSourceBadge} />
+      <AdminPageClient items={items} total={total} />
     </main>
   );
 }
