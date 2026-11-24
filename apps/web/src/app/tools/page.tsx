@@ -114,10 +114,27 @@ export default async function BrowsePage({ searchParams }: { searchParams: Promi
   const page = Math.max(1, Number(str(sp.page) ?? "1") || 1);
 
   const qs = new URLSearchParams();
+  const compatibilityKeywords = ["mcp", "claude", "chatgpt", "cursor", "vscode"];
+  const keywords = [];
+
   for (const [k, v] of Object.entries(sp)) {
     const s = str(v);
-    if (s && k !== "page") qs.set(k, s);
+    if (s && k !== "page") {
+      if (compatibilityKeywords.includes(k) && s === "true") {
+        keywords.push(k);
+      } else {
+        qs.set(k, s);
+      }
+    }
   }
+
+  // Append compatibility keywords to search query
+  if (keywords.length > 0) {
+    const q = str(sp.q) ?? "";
+    const combined = q ? `${q} ${keywords.join(" ")}` : keywords.join(" ");
+    qs.set("q", combined);
+  }
+
   qs.set("take", String(TAKE));
   qs.set("skip", String((page - 1) * TAKE));
 
@@ -147,6 +164,14 @@ export default async function BrowsePage({ searchParams }: { searchParams: Promi
     { key: "free", label: "Verified free tier", facetKey: "freeTierReal" },
     { key: "api", label: "Has API", facetKey: "hasApi" },
     { key: "oss", label: "Open source", facetKey: "isOpenSource" },
+  ];
+
+  const compatibilityFilters = [
+    { key: "mcp", label: "MCP" },
+    { key: "claude", label: "Claude" },
+    { key: "chatgpt", label: "ChatGPT" },
+    { key: "cursor", label: "Cursor" },
+    { key: "vscode", label: "VS Code" },
   ];
 
   return (
@@ -222,6 +247,28 @@ export default async function BrowsePage({ searchParams }: { searchParams: Promi
 
           <FacetGroup title="Pricing" sp={sp} param="pricing" dist={facets.pricingModel} labels={PRICING_LABEL} />
           <FacetGroup title="Category" sp={sp} param="category" dist={facets.categories} />
+
+          <div className="mb-6">
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Compatibility
+            </h3>
+            <div className="flex flex-wrap gap-2">
+              {compatibilityFilters.map((f) => {
+                const active = str(sp[f.key]) === "true";
+                return (
+                  <Link
+                    key={f.key}
+                    href={toggle(sp, f.key, "true")}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                      active ? "bg-teal/20 text-teal border border-teal/40" : "bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10"
+                    }`}
+                  >
+                    {f.label}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
 
           {Object.keys(sp).some((k) => str(sp[k]) && k !== "page") && (
             <Link href="/tools" className="text-sm text-teal hover:underline">
