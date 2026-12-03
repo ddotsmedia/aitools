@@ -5,6 +5,7 @@ import json
 import os
 import sys
 import time
+import uuid
 from datetime import datetime, timedelta
 from urllib.parse import urlparse
 
@@ -136,20 +137,50 @@ def enrich_with_gemini(name: str, website_url: str) -> dict:
     return None
 
 
-def insert_via_api(tool: dict) -> bool:
-    """POST to API_URL/tools."""
-    api_url = os.getenv("API_URL", "http://localhost:4020")
+def insert_via_sql(tool: dict, category_slugs: list[str]) -> bool:
+    """Insert tool directly to DB with PUBLISHED status."""
+    db_url = os.getenv("DATABASE_URL", "")
+    if not db_url:
+        return False
     try:
-        url = f"{api_url}/tools"
-        payload = {
-            "name": tool["name"],
-            "websiteUrl": tool["websiteUrl"],
-            "tagline": tool.get("tagline", ""),
-            "pricingModel": tool.get("pricingModel", "FREEMIUM"),
-        }
-        r = httpx.post(url, json=payload, timeout=10)
-        return r.status_code in (200, 201)
-    except Exception:
+        tool_id = str(uuid.uuid4())
+        slug = tool["name"].lower().replace(" ", "-")[:50]
+
+        with psycopg.connect(db_url) as conn:
+            with conn.cursor() as cur:
+                # Insert tool
+                cur.execute('''
+                    INSERT INTO "Tool" (id, slug, name, tagline, description, "websiteUrl",
+                        "pricingModel", status, source, "freshnessScore", "lastVerifiedAt")
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ''', (
+                    tool_id, slug, tool["name"],
+                    tool.get("tagline", ""),
+                    tool.get("description", ""),
+                    tool["websiteUrl"],
+                    tool.get("pricingModel", "FREEMIUM"),
+                    "PUBLISHED",
+                    "GITHUB_TRENDING" if tool.get("source") == "GITHUB_TRENDING" else "HACKERNEWS",
+                    100,
+                    datetime.now(),
+                ))
+
+                # Link categories
+                for cat_slug in category_slugs:
+                    cur.execute('''
+                        SELECT id FROM "Category" WHERE slug = %s LIMIT 1
+                    ''', (cat_slug,))
+                    row = cur.fetchone()
+                    if row:
+                        cat_id = row[0]
+                        cur.execute('''
+                            INSERT INTO "_ToolCategories" ("A", "B") VALUES (%s, %s)
+                        ''', (cat_id, tool_id))
+
+            conn.commit()
+            return True
+    except Exception as e:
+        print(f"SQL insert failed: {e}", file=sys.stderr)
         return False
 
 
@@ -198,10 +229,13 @@ def run():
             "name": name,
             "websiteUrl": url,
             "tagline": enriched.get("tagline", ""),
+            "description": enriched.get("description", ""),
             "pricingModel": enriched.get("pricingModel", "FREEMIUM"),
+            "source": candidate.get("source", "HACKERNEWS"),
         }
+        category_slugs = enriched.get("categorySlugs", ["productivity"])
 
-        if insert_via_api(tool_data):
+        if insert_via_sql(tool_data, category_slugs):
             new += 1
         else:
             enrich_failed += 1
