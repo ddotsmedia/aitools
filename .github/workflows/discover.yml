@@ -1,0 +1,31 @@
+name: Daily AI Tools Discovery
+
+on:
+  schedule:
+    - cron: '0 2 * * *'  # 06:00 Dubai (UTC+4)
+  workflow_dispatch:
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run discovery on VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          echo "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+
+          OUTPUT=$(ssh -i ~/.ssh/id_ed25519 "$VPS_USER@$VPS_HOST" \
+            "docker exec aitools-ai-1 python3 /app/scripts/auto_discover.py 2>&1")
+          echo "$OUTPUT"
+
+          if ! echo "$OUTPUT" | grep -q "new="; then
+            echo "❌ Discovery script failed or did not output metrics"
+            exit 1
+          fi
+          echo "✓ Discovery completed"
